@@ -1,22 +1,29 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { useAuth, type UserRole } from '@/context/AuthContext';
-import { toast } from 'sonner';
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from "@/components/ui/card";
+import { toast } from "sonner";
+import { login as firebaseLogin, signup as firebaseSignup, signInWithGoogle } from "@/auth";
+
+type UserRole = "student" | "teacher";
 
 const Login: React.FC = () => {
-  const [role, setRole] = useState<UserRole>('student');
+  const [role, setRole] = useState<UserRole>("student");
   const [isLogin, setIsLogin] = useState(true);
   const [formData, setFormData] = useState({
-    email: '',
-    password: '',
-    name: '',
+    email: "",
+    password: "",
+    name: ""
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { login, register } = useAuth();
   const navigate = useNavigate();
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -30,20 +37,57 @@ const Login: React.FC = () => {
 
     try {
       if (isLogin) {
-        await login(formData.email, formData.password, role);
-        toast.success(`Logged in as ${role}`);
+        // 🔐 LOGIN
+        const res = await firebaseLogin(
+          formData.email,
+          formData.password
+        );
+
+        localStorage.setItem("role", res.role);
+        localStorage.setItem("uid", res.user.uid);
+
+        toast.success(`Logged in as ${res.role}`);
+        navigate(res.role === "teacher" ? "/teacher-dashboard" : "/student-dashboard");
       } else {
+        // 📝 SIGNUP
         if (!formData.name) {
-          toast.error('Name is required');
+          toast.error("Name is required");
           setIsSubmitting(false);
           return;
         }
-        await register(formData.email, formData.password, role, formData.name);
-        toast.success('Account created successfully');
+
+        const user = await firebaseSignup(
+          formData.name,
+          formData.email,
+          formData.password,
+          role
+        );
+
+        localStorage.setItem("role", role);
+        localStorage.setItem("uid", user.uid);
+
+        toast.success("Account created successfully");
+        navigate(role === "teacher" ? "/teacher-dashboard" : "/student-dashboard");
       }
-      navigate(role === 'teacher' ? '/teacher-dashboard' : '/student-dashboard');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'An error occurred');
+      toast.error(
+        error instanceof Error ? error.message : "Authentication failed"
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setIsSubmitting(true);
+    try {
+      const res = await signInWithGoogle();
+      localStorage.setItem("role", res.role);
+      localStorage.setItem("uid", res.user.uid);
+      toast.success(`Logged in as ${res.role}`);
+      navigate(res.role === "teacher" ? "/teacher-dashboard" : "/student-dashboard");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Google sign-in failed');
     } finally {
       setIsSubmitting(false);
     }
@@ -55,98 +99,95 @@ const Login: React.FC = () => {
         <CardHeader className="space-y-2">
           <CardTitle className="text-3xl text-center">TrackIt</CardTitle>
           <CardDescription className="text-center">
-            {isLogin ? 'Sign in to your account' : 'Create a new account'}
+            {isLogin ? "Sign in to your account" : "Create a new account"}
           </CardDescription>
         </CardHeader>
+
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Role Selection */}
             <div className="grid grid-cols-2 gap-2">
               <Button
                 type="button"
-                variant={role === 'student' ? 'default' : 'outline'}
-                onClick={() => setRole('student')}
-                className="w-full"
+                variant={role === "student" ? "default" : "outline"}
+                onClick={() => setRole("student")}
               >
                 Student
               </Button>
               <Button
                 type="button"
-                variant={role === 'teacher' ? 'default' : 'outline'}
-                onClick={() => setRole('teacher')}
-                className="w-full"
+                variant={role === "teacher" ? "default" : "outline"}
+                onClick={() => setRole("teacher")}
               >
                 Teacher
               </Button>
             </div>
 
-            {/* Name Field (Register Only) */}
+            {/* Name (Signup only) */}
             {!isLogin && (
               <div className="space-y-1">
-                <label htmlFor="name" className="text-sm font-medium">
-                  Full Name
-                </label>
+                <label className="text-sm font-medium">Full Name</label>
                 <Input
-                  id="name"
                   name="name"
-                  type="text"
-                  placeholder="John Doe"
                   value={formData.name}
                   onChange={handleChange}
-                  required={!isLogin}
+                  placeholder="John Doe"
                 />
               </div>
             )}
 
-            {/* Email Field */}
+            {/* Email */}
             <div className="space-y-1">
-              <label htmlFor="email" className="text-sm font-medium">
-                Email Address
-              </label>
+              <label className="text-sm font-medium">Email</label>
               <Input
-                id="email"
                 name="email"
                 type="email"
-                placeholder="you@example.com"
                 value={formData.email}
                 onChange={handleChange}
+                placeholder="you@example.com"
                 required
               />
             </div>
 
-            {/* Password Field */}
+            {/* Password */}
             <div className="space-y-1">
-              <label htmlFor="password" className="text-sm font-medium">
-                Password
-              </label>
+              <label className="text-sm font-medium">Password</label>
               <Input
-                id="password"
                 name="password"
                 type="password"
-                placeholder="••••••••"
                 value={formData.password}
                 onChange={handleChange}
+                placeholder="••••••••"
                 required
               />
             </div>
 
-            {/* Submit Button */}
             <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? 'Loading...' : isLogin ? 'Sign In' : 'Create Account'}
+              {isSubmitting
+                ? "Loading..."
+                : isLogin
+                ? "Sign In"
+                : "Create Account"}
             </Button>
 
-            {/* Toggle Login/Register */}
+            <div className="pt-2">
+              <Button type="button" variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={isSubmitting}>
+                Sign in with Google
+              </Button>
+            </div>
+
+            {/* Toggle */}
             <div className="text-center text-sm">
-              {isLogin ? "Don't have an account? " : 'Already have an account? '}
+              {isLogin ? "Don't have an account? " : "Already have an account? "}
               <button
                 type="button"
                 onClick={() => {
                   setIsLogin(!isLogin);
-                  setFormData({ email: '', password: '', name: '' });
+                  setFormData({ email: "", password: "", name: "" });
                 }}
                 className="text-blue-600 hover:underline font-medium"
               >
-                {isLogin ? 'Sign up' : 'Sign in'}
+                {isLogin ? "Sign up" : "Sign in"}
               </button>
             </div>
           </form>

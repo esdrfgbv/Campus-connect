@@ -11,6 +11,9 @@ import Login from "./pages/Login";
 import TeacherDashboard from "./pages/TeacherDashboard";
 import StudentDashboard from "./pages/StudentDashboard";
 import NotFound from "./pages/NotFound";
+import { auth } from "./firebase";
+console.log(auth);
+
 
 const queryClient = new QueryClient();
 
